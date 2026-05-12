@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UNJOIN — Multi-Table Text-to-SQL via Schema Simplification</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav>
+    <div class="nav-inner">
+        <div class="logo">UNJOIN</div>
+        <div class="nav-links">
+            <a href="#abstract">Abstract</a>
+            <a href="#method">Method</a>
+            <a href="#demo">Demo</a>
+            <a href="#results">Results</a>
+            <a href="#citation">Citation</a>
+            <a href="https://arxiv.org/abs/2505.18122" class="nav-btn">Paper</a>
+            <a href="https://github.com/CoRAL-ASU/unjoin" class="nav-btn secondary">GitHub</a>
+        </div>
+    </div>
+</nav>
+
+<section class="hero">
+    <div class="hero-content">
+        <div class="badge">SURGeLLM Workshop @ ACL 2026 · San Diego</div>
+        <h1>UNJOIN</h1>
+        <p class="tagline">Enhancing Multi-Table Text-to-SQL Generation<br>via Schema Simplification</p>
+        <p class="authors">
+            <a href="#">Poojah Ganesan</a><sup>1*</sup>&ensp;
+            <a href="#">Rajat Aayush Jha</a><sup>1*</sup>&ensp;
+            <a href="#">Dan Roth</a><sup>2</sup>&ensp;
+            <a href="#">Vivek Gupta</a><sup>1†</sup>
+        </p>
+        <p class="affil"><sup>1</sup>Arizona State University &ensp;·&ensp; <sup>2</sup>University of Pennsylvania</p>
+        <div class="hero-actions">
+            <a href="https://arxiv.org/abs/2505.18122" class="btn btn-primary">Read Paper</a>
+            <a href="https://github.com/CoRAL-ASU/unjoin" class="btn btn-secondary">View Code</a>
+            <a href="#demo" class="btn btn-ghost">See Demo</a>
+        </div>
+    </div>
+    <div class="hero-visual">
+        <img src="./images/method_main.png" alt="UNJOIN Architecture">
+    </div>
+</section>
+
+<section id="abstract">
+    <div class="container">
+        <div class="section-header">
+            <span class="section-label">Overview</span>
+            <h2>What is UNJOIN?</h2>
+        </div>
+        <div class="abstract-grid">
+            <div class="abstract-text">
+                <p>LLMs excel at generating SQL for single-table queries but struggle with multi-table databases due to complex schemas and relational operations. <strong>UNJOIN</strong> bridges this gap with a simple insight:</p>
+                <blockquote>If LLMs are good at single-table SQL, why not make every problem a single-table problem?</blockquote>
+                <p>UNJOIN flattens multi-table schemas into a single table, lets the LLM generate simple SQL without JOINs, then automatically reconstructs the full multi-table query. No fine-tuning. No data access. Works as a plug-in on any LLM.</p>
+            </div>
+            <div class="key-features">
+                <div class="feature-card">
+                    <div class="feature-icon">⚡</div>
+                    <h4>Zero Fine-tuning</h4>
+                    <p>Works with any LLM out of the box via prompting</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">🔌</div>
+                    <h4>Plug-in Module</h4>
+                    <p>Layer on top of any retriever or SQL generator</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">📊</div>
+                    <h4>Schema-Only</h4>
+                    <p>No access to underlying data required</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">🏆</div>
+                    <h4>State-of-the-Art</h4>
+                    <p>77.1% EM on SPIDER, 56.4% on BIRD</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section id="method" class="alt">
+    <div class="container">
+        <div class="section-header">
+            <span class="section-label">Approach</span>
+            <h2>How It Works</h2>
+        </div>
+        <div class="method-overview">
+            <div class="method-figure">
+                <img src="./images/method_main.png" alt="UNJOIN two-stage pipeline">
+                <p class="caption"><strong>Figure 1.</strong> UNJOIN pipeline. A multi-table schema (8 tables, 54 columns) is flattened into a single table. SQL is generated on the simplified schema, then translated back with proper JOINs.</p>
+            </div>
+        </div>
+        <div class="pipeline-steps">
+            <div class="step">
+                <div class="step-header">
+                    <span class="step-num">1</span>
+                    <h3>Schema Simplification</h3>
+                    <span class="step-tag">Deterministic · No LLM</span>
+                </div>
+                <p>Merge all tables into one flat representation. Each column becomes <code>TableName.ColumnName</code>. This removes the need to reason about inter-table relationships entirely.</p>
+                <div class="code-block">
+                    <pre><span class="comment">-- Original: 8 tables with foreign keys</span>
+<span class="keyword">CREATE TABLE</span> customer (id, name, district_id)
+<span class="keyword">CREATE TABLE</span> account (id, district_id, frequency)
+<span class="keyword">CREATE TABLE</span> loan (id, account_id, amount, status)
+
+<span class="comment">-- Simplified: 1 table, prefixed columns</span>
+<span class="keyword">TABLE</span> bank_data:
+  customer.id, customer.name, customer.district_id,
+  account.id, account.district_id, account.frequency,
+  loan.id, loan.account_id, loan.amount, loan.status</pre>
+                </div>
+            </div>
+            <div class="step">
+                <div class="step-header">
+                    <span class="step-num">2a</span>
+                    <h3>Query Generation</h3>
+                    <span class="step-tag">LLM · Single-table SQL</span>
+                </div>
+                <p>Generate SQL on the simplified schema. No JOINs needed — it's just a single table. The LLM focuses purely on column selection, filtering, and aggregation.</p>
+                <div class="code-block">
+                    <pre><span class="comment">-- Question: "Which customers have loans over 10000?"</span>
+<span class="keyword">SELECT</span> customer.name, loan.amount
+<span class="keyword">FROM</span> bank_data
+<span class="keyword">WHERE</span> loan.amount > 10000;</pre>
+                </div>
+            </div>
+            <div class="step">
+                <div class="step-header">
+                    <span class="step-num">2b</span>
+                    <h3>Query Translation</h3>
+                    <span class="step-tag">LLM · Reconstruct JOINs</span>
+                </div>
+                <p>Translate the simplified SQL back to the original multi-table schema. The LLM reconstructs JOINs, UNIONs, and relational logic. Edit-distance correction ensures schema consistency.</p>
+                <div class="code-block">
+                    <pre><span class="comment">-- Final executable SQL</span>
+<span class="keyword">SELECT</span> c.name, l.amount
+<span class="keyword">FROM</span> customer c
+<span class="keyword">JOIN</span> account a <span class="keyword">ON</span> c.district_id = a.district_id
+<span class="keyword">JOIN</span> loan l <span class="keyword">ON</span> a.id = l.account_id
+<span class="keyword">WHERE</span> l.amount > 10000;</pre>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section id="demo">
+    <div class="container">
+        <div class="section-header">
+            <span class="section-label">Interactive Example</span>
+            <h2>See UNJOIN in Action</h2>
+        </div>
+        <div class="demo-container">
+            <div class="demo-panel input-panel">
+                <div class="panel-header">Input</div>
+                <div class="demo-field">
+                    <label>Question</label>
+                    <div class="demo-value question">"What is the average salary difference between the largest and smallest districts for customers who have active loans?"</div>
+                </div>
+                <div class="demo-field">
+                    <label>Database Schema (8 tables)</label>
+                    <div class="demo-value schema">
+                        <span class="table-tag">customer</span>
+                        <span class="table-tag">account</span>
+                        <span class="table-tag">district</span>
+                        <span class="table-tag">disp</span>
+                        <span class="table-tag">card</span>
+                        <span class="table-tag">loan</span>
+                        <span class="table-tag">order</span>
+                        <span class="table-tag">trans</span>
+                    </div>
+                </div>
+            </div>
+            <div class="demo-flow">
+                <div class="flow-step">
+                    <div class="flow-label">Stage 1: Simplify</div>
+                    <div class="flow-arrow">→</div>
+                </div>
+                <div class="flow-step">
+                    <div class="flow-label">Stage 2a: Generate</div>
+                    <div class="flow-arrow">→</div>
+                </div>
+                <div class="flow-step">
+                    <div class="flow-label">Stage 2b: Translate</div>
+                    <div class="flow-arrow">→</div>
+                </div>
+            </div>
+            <div class="demo-panel output-panel">
+                <div class="panel-header">Output</div>
+                <div class="demo-field">
+                    <label>Generated SQL</label>
+                    <div class="demo-value code"><pre><span class="keyword">SELECT</span> MAX(d.A11) - MIN(d.A11)
+  <span class="keyword">AS</span> avg_salary_diff
+<span class="keyword">FROM</span> district d
+<span class="keyword">JOIN</span> account a
+  <span class="keyword">ON</span> d.A1 = a.district_id
+<span class="keyword">JOIN</span> loan l
+  <span class="keyword">ON</span> a.account_id = l.account_id
+<span class="keyword">WHERE</span> l.status = <span class="string">'A'</span>;</pre></div>
+                </div>
+                <div class="demo-field">
+                    <label>Status</label>
+                    <div class="demo-value success">✓ Executable · Correct Result</div>
+                </div>
+            </div>
+        </div>
+        <div class="comparison-section">
+            <div class="section-header" style="margin-top:48px;">
+                <span class="section-label">Comparison</span>
+                <h2>Baseline vs UNJOIN</h2>
+            </div>
+            <div class="comparison-figure">
+                <img src="./images/issues.png" alt="Baseline fails at table selection, column identification, and JOIN construction while UNJOIN handles each systematically">
+                <p class="caption"><strong>Figure 2.</strong> The baseline misses tables, selects wrong columns, and generates incorrect JOINs. UNJOIN's decoupled approach addresses each issue systematically.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section id="results" class="alt">
+    <div class="container">
+        <div class="section-header">
+            <span class="section-label">Evaluation</span>
+            <h2>Results</h2>
+        </div>
+        <div class="stats-row">
+            <div class="stat-item">
+                <div class="value">77.1<span class="unit">%</span></div>
+                <div class="label">EM on SPIDER</div>
+                <div class="note">Best overall</div>
+            </div>
+            <div class="stat-item">
+                <div class="value">56.4<span class="unit">%</span></div>
+                <div class="label">EM on BIRD</div>
+                <div class="note">+2.8 over best baseline</div>
+            </div>
+            <div class="stat-item">
+                <div class="value">+19.6<span class="unit">%</span></div>
+                <div class="label">Open-Book Gain</div>
+                <div class="note">With ARM retriever</div>
+            </div>
+            <div class="stat-item">
+                <div class="value">98.2<span class="unit">%</span></div>
+                <div class="label">Table Recall</div>
+                <div class="note">vs 63% baseline</div>
+            </div>
+        </div>
+        <div class="results-tables">
+            <div class="table-wrapper">
+                <div class="table-title">Closed-Book: SPIDER & BIRD</div>
+                <table>
+                    <thead><tr><th>Method</th><th>Type</th><th>SPIDER EM</th><th>BIRD EM</th></tr></thead>
+                    <tbody>
+                        <tr><td>CoT (Llama 70B)</td><td>Prompting</td><td>75.28</td><td>53.55</td></tr>
+                        <tr><td>DIN-SQL (GPT-4o)</td><td>ICL</td><td>75.56</td><td>49.32</td></tr>
+                        <tr><td>RSL-SQL</td><td>ICL</td><td>76.04</td><td>54.30</td></tr>
+                        <tr><td>CodeS-7B</td><td>SFT</td><td>74.72</td><td>51.14</td></tr>
+                        <tr><td>DeepSeek-R1 (Llama 70B)</td><td>Reasoning</td><td>61.08</td><td>44.54</td></tr>
+                        <tr class="row-ours"><td>UNJOIN<sub>SP</sub> (GPT-4o)</td><td>Ours</td><td class="best">76.13</td><td>51.74</td></tr>
+                        <tr class="row-ours"><td>UNJOIN<sub>MP</sub> (Llama 70B)</td><td>Ours</td><td class="best">77.13</td><td class="best">56.35</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="table-wrapper">
+                <div class="table-title">Open-Book: EM with Different Retrievers</div>
+                <table>
+                    <thead><tr><th>Retriever</th><th>CoT</th><th>+ UNJOIN</th><th>Δ</th></tr></thead>
+                    <tbody>
+                        <tr><td>ARM</td><td>31.7</td><td class="best">51.3</td><td class="delta">+19.6</td></tr>
+                        <tr><td>DTR</td><td>30.4</td><td class="best">49.9</td><td class="delta">+19.5</td></tr>
+                        <tr><td>Contriever</td><td>29.7</td><td class="best">48.0</td><td class="delta">+18.3</td></tr>
+                        <tr><td>JAR (DTR)</td><td>36.9</td><td class="best">52.6</td><td class="delta">+15.7</td></tr>
+                        <tr><td>JAR (Contriever)</td><td>36.2</td><td class="best">51.1</td><td class="delta">+14.9</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="analysis-figure">
+            <img src="./images/spider_accuracy_plot.png" alt="Retrieval accuracy remains stable with UNJOIN as number of tables increases">
+            <p class="caption"><strong>Figure 3.</strong> Retrieval accuracy vs. number of evidence tables. Baselines degrade sharply; UNJOIN maintains stable performance.</p>
+        </div>
+    </div>
+</section>
+
+<section id="citation">
+    <div class="container">
+        <div class="section-header">
+            <span class="section-label">Reference</span>
+            <h2>Citation</h2>
+        </div>
+        <div class="cite-block">
+            <button class="copy-btn" onclick="navigator.clipboard.writeText(document.getElementById('bib').textContent);this.textContent='Copied';setTimeout(()=>this.textContent='Copy',2000)">Copy</button>
+            <pre id="bib">@inproceedings{ganesan2026unjoin,
+  title     = {UNJOIN: Enhancing Multi-Table Text-to-SQL Generation
+               via Schema Simplification},
+  author    = {Ganesan, Poojah and Jha, Rajat Aayush and
+               Roth, Dan and Gupta, Vivek},
+  booktitle = {Proceedings of the SURGeLLM Workshop at ACL 2026},
+  year      = {2026},
+  address   = {San Diego, USA}
+}</pre>
+        </div>
+    </div>
+</section>
+
+<footer>
+    <div class="footer-inner">
+        <div class="footer-logo">UNJOIN</div>
+        <div class="footer-links">
+            <a href="https://arxiv.org/abs/2505.18122">Paper</a>
+            <a href="https://github.com/CoRAL-ASU/unjoin">Code</a>
+            <a href="https://coral-lab-asu.github.io/">CoRAL Lab</a>
+            <a href="https://yale-lily.github.io/spider">SPIDER</a>
+            <a href="https://bird-bench.github.io/">BIRD</a>
+        </div>
+        <p class="footer-note">* Equal contribution · † Primary supervisor<br>Complex Data Analysis and Reasoning Lab (CoRAL) · Arizona State University</p>
+    </div>
+</footer>
+
+</body>
+</html>
